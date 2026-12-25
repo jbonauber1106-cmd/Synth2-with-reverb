@@ -383,6 +383,7 @@ private:
     std::wstring searchQuery_;
     std::vector<SearchResult> searchResults_;
     bool searchStateInitialized_ = false;
+    bool diceRollPending_ = false; // finish the first dice roll after the initial library scan
     // Synth2PresetSearchPatch: readable results, clear button, persistent query
     std::unordered_set<std::string> nameSortedBanks_; // per-bank, UI-only sort preference
     std::string libraryRoot_;
