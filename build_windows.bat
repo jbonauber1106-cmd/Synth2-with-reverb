@@ -67,7 +67,7 @@ if defined MSVC if defined CACHED_CLANG set "FRESH=--fresh"
 if not defined MSVC if not defined CACHED_CLANG set "FRESH=--fresh"
 :fresh_done
 
-echo [1/6] Configuring (%COMPILER%, %CMAKE%)...
+echo [1/7] Configuring (%COMPILER%, %CMAKE%)...
 "%CMAKE%" %FRESH% -S "%~dp0Windows_Build" -B "%BUILD%" %ARCH% %TOOLSET% -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >>"%LOG%" 2>&1
 if not errorlevel 1 goto configured
 set "REASON=CMake configuration failed"
@@ -75,30 +75,30 @@ if defined TOOLSET set "REASON=CMake configuration failed (clang-cl needs Visual
 goto fail
 :configured
 
-echo [2/6] Building Synth2+.vst3...
+echo [2/7] Building Synth2+.vst3...
 "%CMAKE%" --build "%BUILD%" --config Release --target OxoSynth2VST3 synth2_storage_tests synth2_reverb_tests synth2_effect_config_tests synth2_preset_dice_tests --parallel >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Build failed" & goto fail)
 
-echo [3/6] Storage tests...
+echo [3/7] Storage tests...
 set "TESTS=%BUILD%\bin\Release\synth2_storage_tests.exe"
 if not exist "%TESTS%" (set "REASON=Storage tests not built" & goto fail)
 "%TESTS%" >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Storage tests failed" & goto fail)
 
-echo [4/6] Reverb DSP tests...
+echo [4/7] Reverb DSP tests...
 set "REVERB_TESTS=%BUILD%\bin\Release\synth2_reverb_tests.exe"
 if not exist "%REVERB_TESTS%" (set "REASON=Reverb DSP tests not built" & goto fail)
 "%REVERB_TESTS%" >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Reverb DSP tests failed" & goto fail)
 
-echo [5/6] Effect configuration slot tests...
+echo [5/7] Effect configuration slot tests...
 set "EFFECT_CONFIG_TESTS=%BUILD%\bin\Release\synth2_effect_config_tests.exe"
 if not exist "%EFFECT_CONFIG_TESTS%" (set "REASON=Effect config tests not built" & goto fail)
 "%EFFECT_CONFIG_TESTS%" >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Effect config tests failed" & goto fail)
 
-echo [6/6] Preset dice keyword tests...
-set "PRESET_DICE_TESTS=%BUILD%\\bin\\Release\\synth2_preset_dice_tests.exe"
+echo [6/7] Preset dice keyword tests...
+set "PRESET_DICE_TESTS=%BUILD%\bin\Release\synth2_preset_dice_tests.exe"
 if not exist "%PRESET_DICE_TESTS%" (set "REASON=Preset dice tests not built" & goto fail)
 "%PRESET_DICE_TESTS%" >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Preset dice tests failed" & goto fail)
@@ -117,7 +117,7 @@ if not exist "%BENCHEXE%" (set "REASON=Bench not built" & goto fail)
 rem Publish only after compilation and storage tests have succeeded. Keep the
 rem SDK's working bundle and all debug symbols/intermediate files in build.
 rem Do not delete dist or any existing portable Synth2_Data folder.
-echo [6/6] Publishing %BUNDLE%...
+echo [7/7] Publishing %BUNDLE%...
 if not exist "%BUILT_BUNDLE%\Contents\x86_64-win\%BUNDLE%" (set "REASON=Compiled VST3 binary not found" & goto fail)
 if not exist "%DIST%\" mkdir "%DIST%"
 if not exist "%DIST%\" (set "REASON=Cannot create dist directory" & goto fail)
