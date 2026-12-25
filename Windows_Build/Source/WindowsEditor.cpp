@@ -12,6 +12,7 @@
 #include "WindowsPrompt.hpp"
 #include "WindowsManualPaths.hpp"
 #include "WindowsEffectConfigSlots.hpp"
+#include "WindowsPresetDice.hpp"
 #include "WindowsPresetSlotOrder.hpp"
 #include <shellapi.h>
 #include <shlwapi.h>
@@ -22,6 +23,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <random>
 #include <unordered_map>
 #include <cmath>
 #include <cstdio>
@@ -419,6 +421,22 @@ void darkButton(Graphics& g, Color face, float x,float y,float w,float h, bool h
     g.FillPath(&grad,&path);
     Pen edge(Color(170,0,0,0),1.f); // Identical outline when hovered.
     g.DrawPath(&edge,&path);
+}
+void diceButton(Graphics& g,const RectF& r,bool hovered,const Color& face,const Color& ink) {
+    darkButton(g,face,r.X,r.Y,r.Width,r.Height,hovered);
+    GraphicsPath die;
+    roundedPath(die,r.X+5.f,r.Y+5.f,10.f,10.f,2.f);
+    Pen outline(ink,1.15f);
+    outline.SetLineJoin(LineJoinRound);
+    g.DrawPath(&outline,&die);
+    SolidBrush pip(ink);
+    constexpr float d=1.75f;
+    for(const PointF point : {
+            PointF(r.X+8.f,r.Y+8.f), PointF(r.X+12.f,r.Y+8.f),
+            PointF(r.X+10.f,r.Y+10.f),
+            PointF(r.X+8.f,r.Y+12.f), PointF(r.X+12.f,r.Y+12.f)}) {
+        g.FillEllipse(&pip,point.X-d*.5f,point.Y-d*.5f,d,d);
+    }
 }
 // Named custom themes live in Synth2_Data/Themes and its subfolders.
 // The independent theme_current.json remembers unsaved live colours and
@@ -1865,6 +1883,8 @@ RectF WindowsEditor::chromeRect(int id) {
     switch(id) {
     case 3: return {420,495,24,20};  case 4: return {449,495,24,20};
     case 17: return {391,495,24,20}; // Reload the currently loaded preset
+    case 18: return {365,495,20,20}; // Random preset from configured keywords
+    case 19: return {165,38,20,20};  // Random preset in the current search
     case 5: return {492,488,50,26};  case 6: return {492,522,50,26};
     case 8: return {558,488,186,24}; case 9: return {514,38,84,20};
     case 10: return {604,38,74,20};  case 11: return {430,38,66,20};
@@ -1894,6 +1914,8 @@ void WindowsEditor::drawChrome(Graphics& g,int id,bool hovered) {
         const PointF tip(cx-3.72f,cy-3.72f);
         g.DrawLine(&arrow,tip,PointF(cx-7.f,cy-2.5f));  // outer arrowhead stroke
         g.DrawLine(&arrow,tip,PointF(cx-2.2f,cy-.4f));  // inner arrowhead stroke
+    } else if(id==18 || id==19) {
+        diceButton(g,r,hovered,p[kButton],p[kHeaderText]);
     } else if(id==16) {
         const int percent=int(std::lround(100.f*float(rect.getWidth())/kDesignWidth));
         text(g,L"Zoom "+std::to_wstring(percent)+L"%",r.X,r.Y,r.Width,r.Height,10,rgb(0xFFFFFF),true,true,false,TextVertical::XHeight);
@@ -2328,7 +2350,7 @@ void WindowsEditor::drawStatic(Graphics& g) {
     GraphicsPath mainLcd;roundedPath(mainLcd,50,484,432,70,4.f);
     g.FillPath(&lcd,&mainLcd);
     roundedOutline(g,rgb(0x070707),50,484,432,70,4.f,1.5f);
-    for(const int id:{17,3,4,5,6,16}) drawChrome(g,id,false);
+    for(const int id:{17,3,4,5,6,16,18}) drawChrome(g,id,false);
     // Small bottom-right host-resize grip. All drawing scales as one canvas.
     Pen grip(blend(p[kPanel],p[kLabel],.65f),1.f);
     for(int i=0;i<3;i++) {
@@ -2350,7 +2372,7 @@ void WindowsEditor::drawDynamic(Graphics& g) {
     if(hoveredEffectConfigAction_>=0 &&
        visible(effectConfigActionRect(hoveredEffectConfigAction_)))
         drawEffectConfigButton(g,hoveredEffectConfigAction_,true);
-    for(const int id:{17,3,4,5,6,16})
+    for(const int id:{17,3,4,5,6,16,18})
         if(hoveredChrome_==id) drawChrome(g,id,true);
     if(visible(kLcdRect)) {
         int loadedBank=-1,loadedSlot=-1;
@@ -2362,7 +2384,7 @@ void WindowsEditor::drawDynamic(Graphics& g) {
         wchar_t formattedNumber[16];
         if(prefix) std::swprintf(formattedNumber,16,L"%03d: ",prefix);
         else std::wcscpy(formattedNumber,L"---: ");
-        text(g,std::wstring(formattedNumber)+patchName(),60,489,330,25,17,presetNameInk(loadedBank,loadedSlot),true,false,true);
+        text(g,std::wstring(formattedNumber)+patchName(),60,489,300,25,17,presetNameInk(loadedBank,loadedSlot),true,false,true);
         // While dragging, keep the adjusted control in the readout even if
         // the pointer moves over another control. Hover alone never starts an edit.
         const int readoutId=dragId_>=0 ? dragId_ : hoveredParam_;
@@ -3105,6 +3127,101 @@ void WindowsEditor::rebuildSearchResults() {
     }
 }
 
+void WindowsEditor::showPresetDiceMenu(int screenX,int screenY) {
+    const auto keywords=windice::LoadKeywords(storage::Root()/windice::kFileName);
+    if(keywords.empty()) return;
+    HMENU menu=CreatePopupMenu();
+    if(!menu) return;
+    constexpr int firstCommand=6400;
+    for(size_t i=0;i<keywords.size();++i) {
+        const std::wstring label=toWide(keywords[i].c_str());
+        AppendMenuW(menu,MF_STRING,UINT_PTR(firstCommand+int(i)),label.c_str());
+    }
+    const int selected=int(TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,
+                                          screenX,screenY,0,window_,nullptr));
+    DestroyMenu(menu);
+    const int index=selected-firstCommand;
+    if(index>=0 && index<int(keywords.size()))
+        applyPresetDiceKeyword(keywords[size_t(index)]);
+}
+
+void WindowsEditor::applyPresetDiceKeyword(const std::string& keyword) {
+    if(keyword.empty()) return;
+    if(layoutEditing_) {
+        flash(L"Exit Layout Edit before opening the preset browser");
+        return;
+    }
+    // The keyword picker is available from the LCD even while the Write
+    // dialog is open. Switch back to the normal browser before searching.
+    if(writing_) closeBrowser();
+    setSearchQuery(toWide(keyword.c_str()));
+    if(!browser_) openBrowser(false);
+    rollSearchResult();
+}
+
+void WindowsEditor::setSearchQuery(const std::wstring& query) {
+    searchQuery_=query;
+    searchStateInitialized_=true;
+    if(controller_) controller_->SetPresetSearchQuery(toUtf8(searchQuery_));
+    slotScroll_=0;
+    rebuildSearchResults();
+
+    // SetWindowText sends EN_CHANGE synchronously. searchQuery_ is already
+    // current, so the normal handler leaves this result list untouched.
+    if(editSearch_) {
+        const int length=GetWindowTextLengthW(editSearch_);
+        std::wstring current(size_t(std::max(0,length))+1,L'\\0');
+        GetWindowTextW(editSearch_,current.data(),length+1);
+        current.resize(size_t(std::max(0,length)));
+        if(current!=searchQuery_) SetWindowTextW(editSearch_,searchQuery_.c_str());
+    }
+    if(btnClearSearch_)
+        ShowWindow(btnClearSearch_,searchQuery_.empty()?SW_HIDE:SW_SHOWNA);
+    repaint();
+}
+
+void WindowsEditor::rollSearchResult() {
+    if(!browser_ || writing_) return;
+    if(!searchActive()) {
+        flash(L"Choose a keyword or enter a search first");
+        return;
+    }
+
+    rebuildSearchResults();
+    if(searchResults_.empty()) {
+        flash(L"No presets match \"" + searchQuery_ + L"\"");
+        return;
+    }
+
+    int currentBank=-1,currentSlot=-1;
+    if(hooks_.loadedProgram) hooks_.loadedProgram(hooks_.ctx,&currentBank,&currentSlot);
+    if(currentBank<0) {
+        currentBank=selectedBank_;
+        currentSlot=selectedSlot_;
+    }
+
+    // Prefer a different preset to the one already loaded. If the search has
+    // only one result, that result remains a valid choice.
+    std::vector<size_t> choices;
+    choices.reserve(searchResults_.size());
+    for(size_t i=0;i<searchResults_.size();++i) {
+        const auto& hit=searchResults_[i];
+        if(hit.bank!=currentBank || hit.slot!=currentSlot) choices.push_back(i);
+    }
+    if(choices.empty()) {
+        for(size_t i=0;i<searchResults_.size();++i) choices.push_back(i);
+    }
+
+    static std::mt19937 generator([] {
+        std::random_device source;
+        std::seed_seq seed{source(),source(),source(),source(),source(),source()};
+        return std::mt19937(seed);
+    }());
+    std::uniform_int_distribution<size_t> distribution(0,choices.size()-1);
+    const auto& selected=searchResults_[choices[distribution(generator)]];
+    loadSlot(selected.bank,selected.slot);
+}
+
 void WindowsEditor::drawBrowser(Graphics& g) {
     const auto& p=colors_;
     // Keep the browser surface independently themeable. Existing theme files
@@ -3137,6 +3254,7 @@ void WindowsEditor::drawBrowser(Graphics& g) {
         // Synth2PresetSearchPatch: clearer visible search outline
     }
     text(g,writing_?L"Write patch":L"Banks",x+7,y+2,135,24,12,p[kHeaderText],true);
+    if(!writing_) drawChrome(g,19,hoveredChrome_==19);
     if(writing_) {
         darkButton(g,p[kButton],514,38,84,20,hoveredChrome_==9);
         text(g,L"Write patch",514,38,84,20,10,rgb(0xFFFFFF),true,true,false,TextVertical::XHeight);
@@ -3571,6 +3689,14 @@ void WindowsEditor::loadSlot(int bank,int slot) {
 
 void WindowsEditor::browserClick(float x,float y,bool doubleClick) {
     if(y>=37 && y<=61) {
+        if(!writing_ && x>=165 && x<185) {
+            if(searchActive()) rollSearchResult();
+            else {
+                POINT p;GetCursorPos(&p);
+                showPresetDiceMenu(p.x,p.y);
+            }
+            return;
+        }
         if(x>=690 && x<760) {closeBrowser();return;}
         if(!writing_ && x>=348 && x<426) {toggleFavourite();return;}
         if(writing_) {
@@ -3762,7 +3888,8 @@ void WindowsEditor::updateHover(float x,float y) {
     if(x>=482.f && x<572.f && y>=5.f && y<25.f) nextChrome=16;
     else if(browser_ && x>=6.f && x<764.f && y>=34.f && y<478.f) {
         if(y>=37.f && y<=61.f) {
-            if(x>=690.f && x<760.f) nextChrome=14; // Close
+            if(!writing_ && x>=165.f && x<185.f) nextChrome=19; // Search dice
+            else if(x>=690.f && x<760.f) nextChrome=14; // Close
             else if(!writing_ && x>=348.f && x<426.f) nextChrome=15; // Favourite
             else if(writing_) {
                 if(x>=514.f && x<601.f) nextChrome=9; // Write patch
@@ -3778,6 +3905,7 @@ void WindowsEditor::updateHover(float x,float y) {
             nextChrome=8; // Exit MIDI Learn
         else if(y>=484.f && y<=554.f) {
             if(x>=492.f && x<542.f) nextChrome=y<518.f ? 5 : y>=522.f ? 6 : 0;
+            else if(x>=365.f && x<385.f && y>=495.f && y<515.f) nextChrome=18;
             else if(x>=391.f && x<415.f && y>=495.f && y<515.f) nextChrome=17;
             else if(x>=420.f && x<448.f && y>=495.f && y<515.f) nextChrome=3;
             else if(x>=449.f && x<473.f && y>=495.f && y<515.f) nextChrome=4;
@@ -3899,6 +4027,9 @@ void WindowsEditor::mouseDown(float x,float y,bool doubleClick) {
                 return;
             }
             POINT p;GetCursorPos(&p);showMainMenu(p.x,p.y);return;
+        }
+        if(x>=365 && x<385 && y>=495 && y<515) {
+            POINT p;GetCursorPos(&p);showPresetDiceMenu(p.x,p.y);return;
         }
         if(x>=391 && x<415 && y>=495 && y<515) {reloadPatch();return;}
         if(x>=420 && x<473 && y<520) {stepPatch(x<448?-1:1);return;}
