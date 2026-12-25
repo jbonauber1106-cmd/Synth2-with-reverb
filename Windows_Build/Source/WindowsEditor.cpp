@@ -1900,6 +1900,10 @@ void WindowsEditor::drawChrome(Graphics& g,int id,bool hovered) {
     const auto& p=colors_;
     const RectF r=chromeRect(id);
     const Color face=id==5 ? rgb(int(voiceGrid_[winvoice::WriteButton])) : p[kButton];
+    if(id==18 || id==19) {
+        diceButton(g,r,hovered,p[kButton],p[kHeaderText]);
+        return;
+    }
     darkButton(g,face,r.X,r.Y,r.Width,r.Height,hovered);
     if(id==3 || id==4) {
         text(g,id==3?L"<":L">",r.X+1,r.Y,r.Width-3,r.Height,13,rgb(0xFFFFFF),true,true,false,TextVertical::Ink);
@@ -1914,8 +1918,6 @@ void WindowsEditor::drawChrome(Graphics& g,int id,bool hovered) {
         const PointF tip(cx-3.72f,cy-3.72f);
         g.DrawLine(&arrow,tip,PointF(cx-7.f,cy-2.5f));  // outer arrowhead stroke
         g.DrawLine(&arrow,tip,PointF(cx-2.2f,cy-.4f));  // inner arrowhead stroke
-    } else if(id==18 || id==19) {
-        diceButton(g,r,hovered,p[kButton],p[kHeaderText]);
     } else if(id==16) {
         const int percent=int(std::lround(100.f*float(rect.getWidth())/kDesignWidth));
         text(g,L"Zoom "+std::to_wstring(percent)+L"%",r.X,r.Y,r.Width,r.Height,10,rgb(0xFFFFFF),true,true,false,TextVertical::XHeight);
@@ -3170,7 +3172,7 @@ void WindowsEditor::setSearchQuery(const std::wstring& query) {
     // current, so the normal handler leaves this result list untouched.
     if(editSearch_) {
         const int length=GetWindowTextLengthW(editSearch_);
-        std::wstring current(size_t(std::max(0,length))+1,L'\\0');
+        std::wstring current(size_t(std::max(0,length))+1,L'\0');
         GetWindowTextW(editSearch_,current.data(),length+1);
         current.resize(size_t(std::max(0,length)));
         if(current!=searchQuery_) SetWindowTextW(editSearch_,searchQuery_.c_str());
