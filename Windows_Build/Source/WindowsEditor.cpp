@@ -2727,6 +2727,7 @@ void WindowsEditor::openBrowser(bool writing) {
 }
 void WindowsEditor::closeBrowser() {
     browser_=writing_=false;
+    diceRollPending_=false;
     hoverChanged(-1,0);
     if(selectedBank_==kNewUserBank) selectedBank_=-1; // the next refresh selects the loaded bank
     updateEditControl();
@@ -3162,6 +3163,7 @@ void WindowsEditor::applyPresetDiceKeyword(const std::string& keyword) {
 }
 
 void WindowsEditor::setSearchQuery(const std::wstring& query) {
+    diceRollPending_=false;
     searchQuery_=query;
     searchStateInitialized_=true;
     if(controller_) controller_->SetPresetSearchQuery(toUtf8(searchQuery_));
@@ -3191,9 +3193,16 @@ void WindowsEditor::rollSearchResult() {
 
     rebuildSearchResults();
     if(searchResults_.empty()) {
-        flash(L"No presets match \"" + searchQuery_ + L"\"");
+        if(knownRevision_<=0) {
+            diceRollPending_=true;
+            flash(L"Scanning preset banks... dice roll will happen when ready",2200);
+        } else {
+            diceRollPending_=false;
+            flash(L"No presets match \"" + searchQuery_ + L"\"");
+        }
         return;
     }
+    diceRollPending_=false;
 
     int currentBank=-1,currentSlot=-1;
     if(hooks_.loadedProgram) hooks_.loadedProgram(hooks_.ctx,&currentBank,&currentSlot);
@@ -4724,7 +4733,13 @@ void WindowsEditor::tick() {
     if(hooks_.libraryRevision) {
         const int revision=hooks_.libraryRevision(hooks_.ctx);
         if(revision!=knownRevision_) {
-            knownRevision_=revision;refreshBanks();dirty=true;
+            knownRevision_=revision;
+            refreshBanks();
+            if(diceRollPending_ && browser_ && !writing_ && searchActive()) {
+                diceRollPending_=false;
+                rollSearchResult();
+            }
+            dirty=true;
         }
     }
     // SynthModel.incomingCC: every new CC is consumed (none learned while
@@ -4932,6 +4947,7 @@ LRESULT WindowsEditor::windowMessage(UINT msg,WPARAM wp,LPARAM lp) {
             GetWindowTextW(editSearch_,query.data(),length+1);
             query.resize(size_t(std::max(0,length)));
             if(query!=searchQuery_) {
+                diceRollPending_=false;
                 searchQuery_=std::move(query);
                 if(controller_) controller_->SetPresetSearchQuery(toUtf8(searchQuery_));
                 if(btnClearSearch_) ShowWindow(btnClearSearch_,searchQuery_.empty()?SW_HIDE:SW_SHOWNA);
