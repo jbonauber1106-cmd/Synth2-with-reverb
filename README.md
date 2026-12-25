@@ -45,6 +45,11 @@ Chab's upstream also supports Windows VST3, so the Windows port itself isn't a f
 
 **Plugin identity and compatibility:** From v1.1.5.49, the Windows fork is named Synth2+ and is distributed as `Synth2+.vst3`. Its new VST3 IDs distinguish it from both Chab's version and earlier sl23 releases. Existing DAW projects using the previous Synth2 plugin will still require that version; keep it installed if needed. Existing preset formats and `Synth2_Data` folder names are unchanged.
 
+
+### Preset dice (Windows)
+
+The preset-browser dice button rerolls within the current search. The dice beside the loaded preset opens a keyword picker and loads a random matching preset. On first use, the plugin creates `preset_dice_keywords.txt` in the active `Synth2_Data` folder. Edit it with one keyword per line (blank lines and lines beginning with `#` are ignored); the defaults are lead, percussion, keys, pad, bass, kick, snare, pluck, arp and fx.
+
 ## Theme Editor
 
 The redesigned Theme Editor provides live colour editing and a scrollable list of theme components. Colours can be reset individually or together to the currently loaded or last saved theme, rather than the factory palette.
