@@ -227,6 +227,10 @@ private:
     static constexpr int kSearchControlId = 0x5352;
     void updateSearchControl();
     void rebuildSearchResults();
+    void showPresetDiceMenu(int screenX, int screenY);
+    void applyPresetDiceKeyword(const std::string& keyword);
+    void setSearchQuery(const std::wstring& query);
+    void rollSearchResult();
     bool searchActive() const { return !searchQuery_.empty(); }
     void dragMove(float x, float y);
     void dragEnd(bool drop); // false = cancelled
