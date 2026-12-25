@@ -492,8 +492,9 @@ inline const Ad1Curve kAd1Curve2(1.26459138, 2.39715448, 0.856279228, 1.48562438
 // (measured: measure_effect.py; the sweep only advances while signal flows.)
 class EffectUnit {
 public:
-    void Prepare(double sr) { sr_ = sr; }
+    void Prepare(double sr) { sr_ = sr; PrepareReverb(); }
     void Reset() {
+        ResetReverb();
         hp2_.Reset();
         lp2_.Reset();
         fb_[0] = fb_[1] = 0;
@@ -513,6 +514,7 @@ public:
         if (type <= 2) return Distort(l, r, n, p);
         if (type == 3) return Decimate(l, r, n, p);
         if (type == 5) return Compress(l, r, n, p);
+        if (type == kReverbType) return Reverb(l, r, n, p);
         if (type >= 6) return Phase(l, r, n, p);
         const double m = p[kEffectLevel] / 127.0, inc = std::pow(8000.0, p[kEffectCtrl1] / 127.0) / sr_;
         for (int i = 0; i < n; ++i) {
@@ -631,6 +633,95 @@ private:
             }
     }
 
+
+    // RVB: Freeverb-style stereo room. Eight low-pass feedback combs feed
+    // four serial allpass diffusers per channel. All delay memory is allocated
+    // in Prepare(), never on the audio thread.
+    static constexpr int kReverbType = 10;
+    static constexpr int kRvCombs = 8;
+    static constexpr int kRvLines = 12; // 8 combs + 4 allpasses
+    static constexpr int kRvTune[kRvLines] = {
+        1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617, 556, 441, 341, 225
+    };
+    static constexpr int kRvSpread = 23;
+    static constexpr float kRvWetGain = 1.6f;
+
+    void PrepareReverb() {
+        const double scale = sr_ / 44100.0;
+        size_t total = 0;
+        for (int ch = 0; ch < 2; ++ch) {
+            for (int j = 0; j < kRvLines; ++j) {
+                const size_t len = std::max<size_t>(
+                    8, size_t(std::lround((kRvTune[j] + ch * kRvSpread) * scale)));
+                rvOff_[ch][j] = total;
+                rvLen_[ch][j] = len;
+                total += len;
+            }
+        }
+        rvMem_.assign(total, 0.0f);
+        ResetReverb();
+    }
+
+    void ResetReverb() {
+        std::fill(rvMem_.begin(), rvMem_.end(), 0.0f);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int j = 0; j < kRvLines; ++j)
+                rvPos_[ch][j] = 0;
+        for (auto &channel : rvStore_)
+            for (float &value : channel)
+                value = 0.0f;
+    }
+
+    void Reverb(float *l, float *r, int n, const PatchValues &p) {
+        const float room = float(std::clamp(p[kEffectCtrl1], 0, 127)) / 127.0f;
+        const float feedback = 0.70f + 0.28f * room;
+        const float damping = 0.6f * float(std::clamp(p[kEffectCtrl2], 0, 127)) / 127.0f;
+        const float mix = float(std::clamp(p[kEffectLevel], 0, 127)) / 127.0f;
+
+        // Compensate the comb bank's steady-state noise gain so room size
+        // changes decay time rather than making the effect jump in loudness.
+        const float norm = std::sqrt((1.0f - feedback * feedback) /
+                                     (1.0f - 0.84f * 0.84f));
+        const float dry = 1.0f - 0.5f * mix;
+        const float wet = mix * kRvWetGain * norm;
+        float *io[2] = {l, r};
+
+        for (int i = 0; i < n; ++i) {
+            // A low-level mono send feeds independently tuned L/R delay networks.
+            const float input = (l[i] + r[i]) * 0.015f;
+            float channelWet[2] = {};
+
+            for (int ch = 0; ch < 2; ++ch) {
+                float *memory = rvMem_.data();
+                float sum = 0.0f;
+
+                // Parallel damped feedback combs.
+                for (int j = 0; j < kRvCombs; ++j) {
+                    float *cell = memory + rvOff_[ch][j] + rvPos_[ch][j];
+                    const float delayed = *cell;
+                    float &state = rvStore_[ch][j];
+                    state = delayed * (1.0f - damping) + state * damping;
+                    *cell = input + state * feedback;
+                    if (++rvPos_[ch][j] == rvLen_[ch][j]) rvPos_[ch][j] = 0;
+                    sum += delayed;
+                }
+
+                // Serial allpass diffusers.
+                for (int j = kRvCombs; j < kRvLines; ++j) {
+                    float *cell = memory + rvOff_[ch][j] + rvPos_[ch][j];
+                    const float delayed = *cell;
+                    *cell = sum + delayed * 0.5f;
+                    sum = delayed - sum;
+                    if (++rvPos_[ch][j] == rvLen_[ch][j]) rvPos_[ch][j] = 0;
+                }
+                channelWet[ch] = sum;
+            }
+
+            io[0][i] = dry * l[i] + wet * channelWet[0];
+            io[1][i] = dry * r[i] + wet * channelWet[1];
+        }
+    }
+
     void Phase(float *l, float *r, int n, const PatchValues &p) {
         static constexpr int kStages[4] = {2, 4, 8, 12};
         const int stages = kStages[std::clamp(p[kEffectType] - 6, 0, 3)];
@@ -660,6 +751,10 @@ private:
             }
         }
     }
+
+    std::vector<float> rvMem_;
+    size_t rvOff_[2][kRvLines] = {}, rvLen_[2][kRvLines] = {}, rvPos_[2][kRvLines] = {};
+    float rvStore_[2][kRvCombs] = {};
 
     double sr_ = 44100;
     Biquad hp2_, lp2_;

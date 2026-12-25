@@ -146,6 +146,13 @@ private:
     void drawControlDynamic(Gdiplus::Graphics& g, const Control& c, bool hovered);
     void drawWave(Gdiplus::Graphics& g, const Control& c);
     void drawChrome(Gdiplus::Graphics& g, int id, bool hovered);
+    // Two small header actions per supported effects section: SAVE / LOAD.
+    Gdiplus::RectF effectConfigActionRect(int action) const;
+    int effectConfigActionAt(float x, float y) const;
+    void drawEffectConfigButton(Gdiplus::Graphics& g, int action, bool hovered);
+    void showEffectConfigMenu(int action, int screenX, int screenY);
+    void saveEffectConfig(int sectionIndex, int slot);
+    void loadEffectConfig(int sectionIndex, int slot);
     void drawBrowser(Gdiplus::Graphics& g);
     void paint(HDC screen, const RECT& dirty);
     bool ensureBuffers(HDC screen, int width, int height);
@@ -220,6 +227,10 @@ private:
     static constexpr int kSearchControlId = 0x5352;
     void updateSearchControl();
     void rebuildSearchResults();
+    void showPresetDiceMenu(int screenX, int screenY);
+    void applyPresetDiceKeyword(const std::string& keyword);
+    void setSearchQuery(const std::wstring& query);
+    void rollSearchResult();
     bool searchActive() const { return !searchQuery_.empty(); }
     void dragMove(float x, float y);
     void dragEnd(bool drop); // false = cancelled
@@ -342,10 +353,13 @@ private:
     int userBank() const;           // the library's "User" bank, -1 = none
     bool offersNewUserBank() const; // write dialog shows the kNewUserBank row
     int bankRowCount() const;       // browser bank rows (+ new User)
+    int slotRowCount() const;       // rows in the currently visible preset pane
     int selectedBank_ = -1;
     int selectedSlot_ = -1;
     int bankScroll_ = 0;
     int slotScroll_ = 0;
+    int browserScrollbarDrag_ = 0; // 1 = banks, 2 = presets
+    float browserScrollbarDragOffset_ = 0.f;
     int knownRevision_ = -1;
     int knownSerial_ = -1;
     // Display-only tracking: holds fast Release transitions long enough for
@@ -355,6 +369,7 @@ private:
     int hoveredParam_ = -1; // LCD-only, independent of visual button hover
     int hoveredControl_ = -1;
     int hoveredChrome_ = 0;
+    int hoveredEffectConfigAction_ = -1;
     bool trackingMouseLeave_ = false;
     bool resizeDragging_ = false;
     POINT resizeStartScreen_{};
@@ -368,6 +383,7 @@ private:
     std::wstring searchQuery_;
     std::vector<SearchResult> searchResults_;
     bool searchStateInitialized_ = false;
+    bool diceRollPending_ = false; // finish the first dice roll after the initial library scan
     // Synth2PresetSearchPatch: readable results, clear button, persistent query
     std::unordered_set<std::string> nameSortedBanks_; // per-bank, UI-only sort preference
     std::string libraryRoot_;

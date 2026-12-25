@@ -8,9 +8,9 @@
 //   v4: v3's header + uint32 length + theme (the editor's palette as JSON, opaque here; "" = never set) + text
 //   v5: v4 header + uint32 editor width (Windows VST3, 0 = unspecified) + text
 //   v6: v5 header + kLockableParamCount bytes (one lock flag per parameter)
+//   v7: v6 header + uint32 length + UTF-8 preset-browser search query (per instance)
 // Older chunks restore with the default volume, no program, no theme and no locks where absent.
 // A missing editor width leaves the instance default/current width unchanged.
-// Non-Windows writers keep v4 when no editor width is supplied.
 
 #include "EngineCore/PatchLibrary.hpp"
 #include "EngineCore/Params.hpp"
@@ -24,7 +24,7 @@
 namespace oxo::vst3 {
 
 inline constexpr char kStateMagic[4] = {'O', 'X', 'S', '2'};
-inline constexpr uint32_t kStateVersion = 6;
+inline constexpr uint32_t kStateVersion = 7;
 
 struct PluginState {
     s2::Sy1Patch patch;
@@ -33,6 +33,7 @@ struct PluginState {
     std::string theme; // per instance (session only, never in a patch)
     uint32_t editorWidth = 0; // Windows view width; never a .sy1 parameter
     s2::ParameterLockMask parameterLocks{};
+    std::string presetSearchQuery; // per instance; results are rebuilt from this query
 };
 
 inline std::vector<uint8_t> EncodeState(const PluginState &state) {
@@ -43,7 +44,9 @@ inline std::vector<uint8_t> EncodeState(const PluginState &state) {
     };
     bool hasLocks = false;
     for (uint8_t locked : state.parameterLocks) hasLocks = hasLocks || locked != 0;
-    const uint32_t version = hasLocks ? 6u : state.editorWidth ? 5u : 4u;
+    const uint32_t version = !state.presetSearchQuery.empty() ? 7u
+                           : hasLocks ? 6u
+                           : state.editorWidth ? 5u : 4u;
     u32(version);
     u32(uint32_t(state.volume));
     u32(uint32_t(state.program.slot));
@@ -54,6 +57,10 @@ inline std::vector<uint8_t> EncodeState(const PluginState &state) {
     if (version >= 5) u32(state.editorWidth);
     if (version >= 6)
         out.insert(out.end(), state.parameterLocks.begin(), state.parameterLocks.end());
+    if (version >= 7) {
+        u32(uint32_t(state.presetSearchQuery.size()));
+        out.insert(out.end(), state.presetSearchQuery.begin(), state.presetSearchQuery.end());
+    }
     out.insert(out.end(), text.begin(), text.end());
     return out;
 }
@@ -88,6 +95,13 @@ inline bool DecodeState(const uint8_t *data, size_t size, PluginState &state) {
         std::memcpy(state.parameterLocks.data(), data + at, state.parameterLocks.size());
         at += state.parameterLocks.size();
         for (uint8_t &locked : state.parameterLocks) locked = locked ? 1 : 0;
+    }
+    state.presetSearchQuery.clear();
+    if (version >= 7) {
+        uint32_t queryLength = 0;
+        if (!u32(queryLength) || queryLength > 4096 || size - at < queryLength) return false;
+        state.presetSearchQuery.assign(reinterpret_cast<const char *>(data) + at, queryLength);
+        at += queryLength;
     }
     state.patch = s2::ParseSy1(std::string_view(reinterpret_cast<const char *>(data) + at, size - at));
     state.patch.name = s2::LegacyToUtf8(state.patch.name);

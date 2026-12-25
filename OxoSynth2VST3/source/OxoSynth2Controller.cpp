@@ -137,6 +137,8 @@ tresult PLUGIN_API OxoSynth2Controller::setComponentState(IBStream *state) {
     vst3::PluginState st;
     if (!vst3::DecodeState(blob.data(), blob.size(), st)) return kResultFalse;
     RestoreParameterLocks(st.parameterLocks);
+    presetSearchQuery_ = st.presetSearchQuery;
+    ResendPresetSearchQuery();
     const s2::Sy1Patch &patch = st.patch;
     for (int i = 0; i < s2::kParamCount; ++i) setParamNormalized(Vst::ParamID(i), s2::ToNormalized(i, patch.values[i]));
     setParamNormalized(Vst::ParamID(s2::kVolumeParamId), s2::ToNormalized(s2::kVolumeParamId, st.volume));
@@ -196,8 +198,26 @@ tresult PLUGIN_API OxoSynth2Controller::connect(Vst::IConnectionPoint *other) {
     if (result == kResultOk) {
         ResendProgramBank();
         ResendParameterLocks();
+        ResendPresetSearchQuery();
     }
     return result;
+}
+
+void OxoSynth2Controller::ResendPresetSearchQuery() {
+    if (Vst::IMessage *message = allocateMessage()) {
+        message->setMessageID("OxoPresetSearch");
+        if (Vst::IAttributeList *attributes = message->getAttributes())
+            attributes->setBinary("query", presetSearchQuery_.data(), uint32(presetSearchQuery_.size()));
+        sendMessage(message);
+        message->release();
+    }
+}
+
+void OxoSynth2Controller::SetPresetSearchQuery(const std::string &query) {
+    if (query == presetSearchQuery_) return;
+    presetSearchQuery_ = query.size() <= 4096 ? query : query.substr(0, 4096);
+    ResendPresetSearchQuery();
+    setDirty(true); // ask the host to save the updated per-instance state
 }
 
 // The processor switched program (output token): follow it.

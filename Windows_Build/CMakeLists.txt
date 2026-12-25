@@ -145,3 +145,20 @@ target_compile_features(synth2_storage_tests PRIVATE cxx_std_20)
 target_compile_definitions(synth2_storage_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(synth2_storage_tests PRIVATE "${OXO_ROOT}" "${OXO_ZLIB}" "${CMAKE_CURRENT_BINARY_DIR}/zlib")
 target_link_libraries(synth2_storage_tests PRIVATE zlibstatic)
+
+# User-level SAVE/LOAD snapshots for the four effect sections.
+add_executable(synth2_effect_config_tests Tests/EffectConfigSlotTests.cpp)
+target_compile_features(synth2_effect_config_tests PRIVATE cxx_std_20)
+target_compile_definitions(synth2_effect_config_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(synth2_effect_config_tests PRIVATE "${OXO_ROOT}")
+
+# Editable keyword list and default-file creation for the preset dice buttons.
+add_executable(synth2_preset_dice_tests Tests/PresetDiceTests.cpp)
+target_compile_features(synth2_preset_dice_tests PRIVATE cxx_std_20)
+target_include_directories(synth2_preset_dice_tests PRIVATE "${OXO_ROOT}")
+
+# Standalone DSP checks for the fork-added RVB algorithm and parameter labels.
+add_executable(synth2_reverb_tests "${OXO_ROOT}/Windows_Build/Tests/ReverbTests.cpp")
+target_compile_features(synth2_reverb_tests PRIVATE cxx_std_20)
+target_compile_definitions(synth2_reverb_tests PRIVATE NOMINMAX _USE_MATH_DEFINES)
+target_include_directories(synth2_reverb_tests PRIVATE "${OXO_ROOT}")

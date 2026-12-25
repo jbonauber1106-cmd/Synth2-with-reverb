@@ -119,7 +119,7 @@ inline constexpr std::array<ParamInfo, kParamCount> kParams = {{
     {"unison_detune", "unison detune", 0, 127, 22, true},
     {"osc1_detune", "osc1 detune", 0, 127, 0, true},
     {"effect_on", "effect on/off", 0, 1, 0, true},
-    {"effect_type", "effect type", 0, 9, 0, true},
+    {"effect_type", "effect type", 0, 10, 0, true},
     {"effect_ctrl1", "effect control1", 0, 127, 64, true},
     {"effect_ctrl2", "effect control2", 0, 127, 64, true},
     {"effect_level", "effect level/mix", 0, 127, 64, true},

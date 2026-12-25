@@ -76,6 +76,7 @@ private:
     std::string color_ = "default";
     s2::LibraryProgram program_; // the LCD's library program, kept in the state chunk (nameMutex_)
     std::string theme_;          // the editor's palette of this instance, ditto
+    std::string presetSearchQuery_; // per-instance browser query, included in getState()
 #if defined(_WIN32)
     std::atomic<int> editorWidth_{700}; // Windows GUI state only, not used in process()
 #endif

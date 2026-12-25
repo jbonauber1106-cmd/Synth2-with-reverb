@@ -49,14 +49,15 @@ inline int TempoSyncSwitch(int id) { return id == kLfo1Speed ? kLfo1TempoSync : 
 // they do in the current effect type (Synth1 manual v1.12 table, matches
 // EffectUnit); every other parameter = its Info name.
 inline const char *DisplayName(int id, int effectType) {
-    static constexpr const char *kEffectKnobs[10][3] = {
+    static constexpr const char *kEffectKnobs[11][3] = {
         {"dist amount", "LPF cutoff", "level"}, {"dist amount", "LPF cutoff", "level"},
         {"dist amount", "LPF cutoff", "level"}, {"sample rate", "bit depth", "mix"},
         {"mod freq", "unused", "mix"},          {"comp depth", "attack time", "level"},
         {"LFO depth", "LFO freq", "feedback"},  {"LFO depth", "LFO freq", "feedback"},
         {"LFO depth", "LFO freq", "feedback"},  {"LFO depth", "LFO freq", "feedback"},
+        {"room size", "damping", "mix"},
     };
-    if (id >= kEffectCtrl1 && id <= kEffectLevel && effectType >= 0 && effectType < 10)
+    if (id >= kEffectCtrl1 && id <= kEffectLevel && effectType >= 0 && effectType < 11)
         return kEffectKnobs[effectType][id - kEffectCtrl1];
     return Info(id).name;
 }
@@ -92,9 +93,9 @@ inline std::string FormatParam(int id, int v, bool tempoSync = false, int effect
     case kDelayType: return pick({"ST", "X", "PP"});
     case kPlayMode: return pick({"poly", "mono", "legato"});
     case kChorusType: return pick({"1 ph", "2 ph", "3 ph", "4 ph"}, 1);
-    case kEffectType: return pick({"AD1", "AD2", "DD", "DECI", "RM", "COMP", "PH1", "PH2", "PH3", "PH4"});
+    case kEffectType: return pick({"AD1", "AD2", "DD", "DECI", "RM", "COMP", "PH1", "PH2", "PH3", "PH4", "RVB"});
     case kEffectLevel:
-        if (effectType < 6) return std::to_string(v);
+        if (effectType < 6 || effectType == 10) return std::to_string(v);
         return Signed(int(std::lround((v - 64) * 100.0 / (v >= 64 ? 63 : 64)))) + "%";
     case kOsc2Pitch: return Signed(tables::kOsc2PitchSemis[v]) + " st";
     case kOsc2Fine:

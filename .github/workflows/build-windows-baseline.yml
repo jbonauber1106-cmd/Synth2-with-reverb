@@ -1,4 +1,4 @@
-name: Build Synth2+ Windows x64 (preset-search refinements)
+name: Build Synth2+ Windows x64 (preset search + RVB reverb)
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Windows x64 VST3 + storage tests
+    name: Windows x64 VST3 + storage and reverb DSP tests
     runs-on: windows-2022
     steps:
       - name: Check out project source
@@ -74,7 +74,7 @@ jobs:
           cmake --version
           git submodule status
 
-      - name: Build plugin and run storage tests
+      - name: Build plugin and run storage + reverb DSP tests
         shell: cmd
         run: call build_windows.bat --no-pause
 
@@ -82,7 +82,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Synth2plus-Windows-x64-VST3-search-refinements
+          name: Synth2plus-Windows-x64-VST3-search-reverb
           path: dist/Synth2+.vst3/
           if-no-files-found: error
           retention-days: 14

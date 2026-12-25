@@ -76,6 +76,16 @@ tresult PLUGIN_API OxoSynth2Processor::notify(Vst::IMessage *message) {
         }
         return kResultOk;
     }
+    if (message && strcmp(message->getMessageID(), "OxoPresetSearch") == 0) {
+        const void *data = nullptr;
+        uint32 size = 0;
+        if (message->getAttributes() &&
+            message->getAttributes()->getBinary("query", data, size) == kResultOk && size <= 4096) {
+            std::lock_guard<std::mutex> lock(nameMutex_);
+            presetSearchQuery_.assign(static_cast<const char *>(data), size);
+        }
+        return kResultOk;
+    }
     if (message && strcmp(message->getMessageID(), "OxoAllNotesOff") == 0) {
         panic_ = true; // the audio thread owns synth_
         return kResultOk;
@@ -162,6 +172,7 @@ tresult PLUGIN_API OxoSynth2Processor::getState(IBStream *state) {
         st.patch.color = color_;
         st.program = program_;
         st.theme = theme_;
+        st.presetSearchQuery = presetSearchQuery_;
     }
     for (int i = 0; i < s2::kParamCount; ++i) st.patch.values[i] = values_[i].load();
     st.volume = volume_.load();
@@ -193,6 +204,7 @@ tresult PLUGIN_API OxoSynth2Processor::setState(IBStream *state) {
         color_ = st.patch.color;
         program_ = st.program;
         theme_ = st.theme;
+        presetSearchQuery_ = st.presetSearchQuery;
     }
     for (int i = 0; i < s2::kParamCount; ++i) values_[i] = st.patch.values[i];
     for (int i = 0; i < s2::kLockableParamCount; ++i)

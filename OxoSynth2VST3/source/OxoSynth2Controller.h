@@ -26,6 +26,8 @@ public:
 
     Steinberg::tresult PLUGIN_API initialize(Steinberg::FUnknown *context) SMTG_OVERRIDE;
     Steinberg::tresult PLUGIN_API setComponentState(Steinberg::IBStream *state) SMTG_OVERRIDE;
+    void SetPresetSearchQuery(const std::string &query);
+    const std::string &PresetSearchQuery() const { return presetSearchQuery_; }
     Steinberg::IPlugView *PLUGIN_API createView(Steinberg::FIDString name) SMTG_OVERRIDE;
     Steinberg::tresult PLUGIN_API getMidiControllerAssignment(Steinberg::int32 busIndex, Steinberg::int16 channel,
                                                               Steinberg::Vst::CtrlNumber midiControllerNumber,
@@ -71,6 +73,8 @@ public:
     REFCOUNT_METHODS(EditControllerEx1)
 
 private:
+    void ResendPresetSearchQuery();
+    std::string presetSearchQuery_;
 #if defined(_WIN32)
     int editorWidth_ = 700; // controller survives closing and recreating its view
     std::optional<wintheme::ResetSnapshot> themeResetBaseline_;

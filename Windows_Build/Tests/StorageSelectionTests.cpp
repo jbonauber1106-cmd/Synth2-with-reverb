@@ -233,6 +233,19 @@ int main() {
             return fail("VST3 state zoom roundtrip with original patch/program/theme/volume");
         std::cout << "PASS zoom stored in VST3 state without changing patch data\n";
 
+        // A non-empty browser query opts into v7; empty queries retain the
+        // compact legacy versions so existing state-format expectations hold.
+        a.presetSearchQuery = "bass pad";
+        const auto searched = state::EncodeState(a);
+        if(searched[4]!=7 || !state::DecodeState(searched.data(),searched.size(),decoded) ||
+           decoded.presetSearchQuery!=a.presetSearchQuery ||
+           decoded.editorWidth!=1155 || decoded.volume!=42 ||
+           decoded.program.bank!=a.program.bank || decoded.program.slot!=12 ||
+           decoded.theme!=a.theme || oxo::s2::WriteSy1(decoded.patch)!=patchText)
+            return fail("VST3 v7 preset-search query roundtrip");
+        std::cout << "PASS per-instance preset search query state roundtrip\\n";
+        a.presetSearchQuery.clear();
+
         a.editorWidth=0;
         const auto legacy=state::EncodeState(a);
         if(legacy[4]!=4 || !state::DecodeState(legacy.data(),legacy.size(),decoded) || decoded.editorWidth!=0 ||
