@@ -10,12 +10,13 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
 #include <unordered_set>
 #include <vector>
 
 namespace oxo::windice {
 inline constexpr const char* kFileName = "preset_dice_keywords.txt";
-inline constexpr size_t kMaxKeywords = 64;
+inline constexpr std::size_t kMaxKeywords = 64;
 
 inline std::vector<std::string> DefaultKeywords() {
     return {
