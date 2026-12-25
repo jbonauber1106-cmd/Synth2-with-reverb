@@ -3148,6 +3148,106 @@ void WindowsEditor::showPresetDiceMenu(int screenX,int screenY) {
         applyPresetDiceKeyword(keywords[size_t(index)]);
 }
 
+void WindowsEditor::showSectionRandomizeMenu(int screenX,int screenY) {
+    if(layoutEditing_) {
+        flash(L"Exit Layout Edit before randomizing parameters");
+        return;
+    }
+    if(midiLearn_) {
+        flash(L"Exit MIDI Learn before randomizing parameters");
+        return;
+    }
+
+    HMENU menu=CreatePopupMenu();
+    if(!menu) return;
+    AppendMenuW(menu,MF_STRING,6501,L"Randomize OSC");
+    AppendMenuW(menu,MF_STRING,6502,L"Randomize LFO");
+    AppendMenuW(menu,MF_STRING,6503,L"Randomize Effect");
+    const int selected=int(TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,
+                                          screenX,screenY,0,window_,nullptr));
+    DestroyMenu(menu);
+
+    switch(selected) {
+    case 6501: randomizeSection(SectionId::Oscillators); break;
+    case 6502: randomizeSection(SectionId::Lfo); break;
+    case 6503: randomizeSection(SectionId::Effect); break;
+    default: break;
+    }
+}
+
+void WindowsEditor::randomizeSection(SectionId section) {
+    if(!controller_ || !hooks_.paramInfo || !hooks_.beginEdit ||
+       !hooks_.setValue || !hooks_.endEdit) {
+        flash(L"Parameter randomization is unavailable");
+        return;
+    }
+
+    const wchar_t* sectionName=L"";
+    switch(section) {
+    case SectionId::Oscillators: sectionName=L"OSC"; break;
+    case SectionId::Lfo: sectionName=L"LFO"; break;
+    case SectionId::Effect: sectionName=L"Effect"; break;
+    default: return; // Never expose Amp, Filter, EQ, Delay, Chorus or other sections.
+    }
+
+    // Use the actual controls assigned to this UI section. This keeps the
+    // OSC/LFO/Effect membership aligned with the layout, and prevents the
+    // neighbouring EQ, Delay and Chorus sections from being touched.
+    std::vector<int> parameterIds;
+    std::unordered_set<int> seen;
+    for(const auto& control:controls_) {
+        const int id=control.id;
+        if(control.section!=section || control.kind==Kind::Label ||
+           id<0 || id>=s2::kParamCount || !seen.insert(id).second)
+            continue;
+        parameterIds.push_back(id);
+    }
+    if(parameterIds.empty()) {
+        flash(std::wstring(sectionName)+L": no parameters to randomize");
+        return;
+    }
+
+    static std::mt19937 generator([] {
+        std::random_device source;
+        std::seed_seq seed{source(),source(),source(),source(),source(),source()};
+        return std::mt19937(seed);
+    }());
+
+    int changed=0,locked=0;
+    controller_->GroupEdit(true);
+    for(const int id:parameterIds) {
+        if(hooks_.isParameterLocked && hooks_.isParameterLocked(hooks_.ctx,id)) {
+            ++locked;
+            continue;
+        }
+
+        int low=0,high=127,def=0;
+        hooks_.paramInfo(hooks_.ctx,id,&low,&high,&def);
+        if(high<low) std::swap(low,high);
+        if(high==low) continue;
+
+        const int current=value(id);
+        std::uniform_int_distribution<int> distribution(low,high);
+        int next=distribution(generator);
+        // Make each eligible control actually change when its range permits.
+        if(next==current)
+            next=current<high ? current+1 : current-1;
+        if(next==current) continue;
+
+        hooks_.beginEdit(hooks_.ctx,id);
+        hooks_.setValue(hooks_.ctx,id,next);
+        hooks_.endEdit(hooks_.ctx,id);
+        valueChanged(id);
+        ++changed;
+    }
+    controller_->GroupEdit(false);
+
+    std::wstring message=std::wstring(sectionName)+L" randomized: "+
+        std::to_wstring(changed)+L" changed";
+    if(locked) message+=L", "+std::to_wstring(locked)+L" locked";
+    flash(message);
+}
+
 void WindowsEditor::applyPresetDiceKeyword(const std::string& keyword) {
     if(keyword.empty()) return;
     if(layoutEditing_) {
@@ -4040,7 +4140,7 @@ void WindowsEditor::mouseDown(float x,float y,bool doubleClick) {
             POINT p;GetCursorPos(&p);showMainMenu(p.x,p.y);return;
         }
         if(x>=365 && x<385 && y>=495 && y<515) {
-            POINT p;GetCursorPos(&p);showPresetDiceMenu(p.x,p.y);return;
+            POINT p;GetCursorPos(&p);showSectionRandomizeMenu(p.x,p.y);return;
         }
         if(x>=391 && x<415 && y>=495 && y<515) {reloadPatch();return;}
         if(x>=420 && x<473 && y<520) {stepPatch(x<448?-1:1);return;}
