@@ -228,6 +228,8 @@ private:
     void updateSearchControl();
     void rebuildSearchResults();
     void showPresetDiceMenu(int screenX, int screenY);
+    void showSectionRandomizeMenu(int screenX, int screenY);
+    void randomizeSection(SectionId section);
     void applyPresetDiceKeyword(const std::string& keyword);
     void setSearchQuery(const std::wstring& query);
     void rollSearchResult();
