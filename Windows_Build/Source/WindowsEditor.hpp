@@ -230,6 +230,8 @@ private:
     void showPresetDiceMenu(int screenX, int screenY);
     void showSectionRandomizeMenu(int screenX, int screenY);
     void randomizeSection(SectionId section);
+    void nudgeAll();
+    void undoNudge();
     void applyPresetDiceKeyword(const std::string& keyword);
     void setSearchQuery(const std::wstring& query);
     void rollSearchResult();
@@ -386,6 +388,9 @@ private:
     std::vector<SearchResult> searchResults_;
     bool searchStateInitialized_ = false;
     bool diceRollPending_ = false; // finish the first dice roll after the initial library scan
+    struct NudgeUndoValue { int id; int before; int after; };
+    std::vector<NudgeUndoValue> nudgeUndo_; // one-step undo for the latest Nudge All
+    int nudgeUndoPatchSerial_ = -1;
     // Synth2PresetSearchPatch: readable results, clear button, persistent query
     std::unordered_set<std::string> nameSortedBanks_; // per-bank, UI-only sort preference
     std::string libraryRoot_;

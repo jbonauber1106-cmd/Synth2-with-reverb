@@ -13,6 +13,7 @@
 #include "WindowsManualPaths.hpp"
 #include "WindowsEffectConfigSlots.hpp"
 #include "WindowsPresetDice.hpp"
+#include "WindowsNudge.hpp"
 #include "WindowsPresetSlotOrder.hpp"
 #include <shellapi.h>
 #include <shlwapi.h>
@@ -3163,6 +3164,10 @@ void WindowsEditor::showSectionRandomizeMenu(int screenX,int screenY) {
     AppendMenuW(menu,MF_STRING,6501,L"Randomize OSC");
     AppendMenuW(menu,MF_STRING,6502,L"Randomize LFO");
     AppendMenuW(menu,MF_STRING,6503,L"Randomize Effect");
+    AppendMenuW(menu,MF_STRING,6504,L"Nudge All");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,nudgeUndo_.empty()?MF_STRING|MF_GRAYED:MF_STRING,
+                6505,L"Undo Nudge");
     const int selected=int(TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,
                                           screenX,screenY,0,window_,nullptr));
     DestroyMenu(menu);
@@ -3171,6 +3176,8 @@ void WindowsEditor::showSectionRandomizeMenu(int screenX,int screenY) {
     case 6501: randomizeSection(SectionId::Oscillators); break;
     case 6502: randomizeSection(SectionId::Lfo); break;
     case 6503: randomizeSection(SectionId::Effect); break;
+    case 6504: nudgeAll(); break;
+    case 6505: undoNudge(); break;
     default: break;
     }
 }
@@ -3245,6 +3252,113 @@ void WindowsEditor::randomizeSection(SectionId section) {
     std::wstring message=std::wstring(sectionName)+L" randomized: "+
         std::to_wstring(changed)+L" changed";
     if(locked) message+=L", "+std::to_wstring(locked)+L" locked";
+    flash(message);
+}
+
+
+void WindowsEditor::nudgeAll() {
+    if(!controller_ || !hooks_.paramInfo || !hooks_.beginEdit ||
+       !hooks_.setValue || !hooks_.endEdit) {
+        flash(L"Parameter nudging is unavailable");
+        return;
+    }
+
+    // Only real continuous knobs are candidates. The helper excludes locks,
+    // the arpeggiator, Amp ADSR, pitch/tuning, and gain/level controls.
+    std::vector<winudge::Candidate> candidates;
+    std::unordered_set<int> seen;
+    int locked=0;
+    for(const auto& control:controls_) {
+        const int id=control.id;
+        if(control.kind!=Kind::Knob || id<0 || id>=s2::kParamCount ||
+           !seen.insert(id).second)
+            continue;
+
+        int low=0,high=127,def=0;
+        hooks_.paramInfo(hooks_.ctx,id,&low,&high,&def);
+        if(high<low) std::swap(low,high);
+        if(high<=low) continue;
+
+        const bool isLocked=hooks_.isParameterLocked &&
+            hooks_.isParameterLocked(hooks_.ctx,id);
+        if(isLocked) ++locked;
+        candidates.push_back({id,low,high,value(id),true,isLocked,
+                              control.section==SectionId::Arpeggiator});
+    }
+
+    static std::mt19937 generator([] {
+        std::random_device source;
+        std::seed_seq seed{source(),source(),source(),source(),source(),source()};
+        return std::mt19937(seed);
+    }());
+    const auto changes=winudge::CreateChanges(candidates,generator);
+    if(changes.empty()) {
+        flash(L"Nudge All: no eligible unlocked knobs");
+        return;
+    }
+
+    controller_->GroupEdit(true);
+    for(const auto& change:changes) {
+        hooks_.beginEdit(hooks_.ctx,change.id);
+        hooks_.setValue(hooks_.ctx,change.id,change.after);
+        hooks_.endEdit(hooks_.ctx,change.id);
+        valueChanged(change.id);
+    }
+    controller_->GroupEdit(false);
+
+    // Keep one-step undo. The patch serial prevents a nudge from being
+    // restored onto a different preset; value checks preserve later edits.
+    nudgeUndo_.clear();
+    nudgeUndo_.reserve(changes.size());
+    for(const auto& change:changes)
+        nudgeUndo_.push_back({change.id,change.before,change.after});
+    nudgeUndoPatchSerial_=hooks_.patchSerial
+        ? int(hooks_.patchSerial(hooks_.ctx)) : -1;
+
+    std::wstring message=L"Nudge All: "+
+        std::to_wstring(changes.size())+L" knobs nudged";
+    if(locked) message+=L", "+std::to_wstring(locked)+L" locked";
+    flash(message);
+}
+
+void WindowsEditor::undoNudge() {
+    if(nudgeUndo_.empty()) {
+        flash(L"No Nudge All to undo");
+        return;
+    }
+    if(hooks_.patchSerial && nudgeUndoPatchSerial_>=0 &&
+       int(hooks_.patchSerial(hooks_.ctx))!=nudgeUndoPatchSerial_) {
+        nudgeUndo_.clear();
+        nudgeUndoPatchSerial_=-1;
+        flash(L"Undo Nudge unavailable: patch changed");
+        return;
+    }
+    if(!controller_ || !hooks_.beginEdit || !hooks_.setValue || !hooks_.endEdit) {
+        flash(L"Undo Nudge is unavailable");
+        return;
+    }
+
+    int restored=0,skipped=0;
+    controller_->GroupEdit(true);
+    for(const auto& entry:nudgeUndo_) {
+        // Don't overwrite a later manual edit or another randomization.
+        if(value(entry.id)!=entry.after) {
+            ++skipped;
+            continue;
+        }
+        hooks_.beginEdit(hooks_.ctx,entry.id);
+        hooks_.setValue(hooks_.ctx,entry.id,entry.before);
+        hooks_.endEdit(hooks_.ctx,entry.id);
+        valueChanged(entry.id);
+        ++restored;
+    }
+    controller_->GroupEdit(false);
+
+    nudgeUndo_.clear();
+    nudgeUndoPatchSerial_=-1;
+    std::wstring message=L"Undo Nudge: "+
+        std::to_wstring(restored)+L" knobs restored";
+    if(skipped) message+=L", "+std::to_wstring(skipped)+L" kept (changed since nudge)";
     flash(message);
 }
 

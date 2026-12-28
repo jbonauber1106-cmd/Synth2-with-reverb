@@ -157,6 +157,11 @@ add_executable(synth2_preset_dice_tests Tests/PresetDiceTests.cpp)
 target_compile_features(synth2_preset_dice_tests PRIVATE cxx_std_20)
 target_include_directories(synth2_preset_dice_tests PRIVATE "${OXO_ROOT}")
 
+# Controlled Nudge All selection, exclusions, range limits, and edge handling.
+add_executable(synth2_nudge_tests Tests/NudgeTests.cpp)
+target_compile_features(synth2_nudge_tests PRIVATE cxx_std_20)
+target_include_directories(synth2_nudge_tests PRIVATE "${OXO_ROOT}")
+
 # Standalone DSP checks for the fork-added RVB algorithm and parameter labels.
 add_executable(synth2_reverb_tests "${OXO_ROOT}/Windows_Build/Tests/ReverbTests.cpp")
 target_compile_features(synth2_reverb_tests PRIVATE cxx_std_20)
