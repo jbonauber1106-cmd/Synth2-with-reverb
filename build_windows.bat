@@ -67,7 +67,7 @@ if defined MSVC if defined CACHED_CLANG set "FRESH=--fresh"
 if not defined MSVC if not defined CACHED_CLANG set "FRESH=--fresh"
 :fresh_done
 
-echo [1/7] Configuring (%COMPILER%, %CMAKE%)...
+echo [1/8] Configuring (%COMPILER%, %CMAKE%)...
 "%CMAKE%" %FRESH% -S "%~dp0Windows_Build" -B "%BUILD%" %ARCH% %TOOLSET% -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >>"%LOG%" 2>&1
 if not errorlevel 1 goto configured
 set "REASON=CMake configuration failed"

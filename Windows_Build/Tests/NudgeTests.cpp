@@ -31,8 +31,8 @@ int main() {
         if(!IsProtectedParameter(id))
             return fail("A pitch/tuning parameter was not protected.");
 
-    const std::array<int,6> gainAndLevel{{
-        kAmpGain,kChorusLevel,kEqLevel,kEffectLevel,kSubGain,kVolumeParamId
+    const std::array<int,7> gainAndLevel{{
+        kAmpGain,kDelayDryWet,kChorusLevel,kEqLevel,kEffectLevel,kSubGain,kVolumeParamId
     }};
     for(const int id:gainAndLevel)
         if(!IsProtectedParameter(id))

@@ -43,6 +43,7 @@ inline bool IsProtectedParameter(int id) {
     case s2::kUnisonPitch:
     // Never change output/gain/level controls during a sound-design nudge.
     case s2::kAmpGain:
+    case s2::kDelayDryWet:
     case s2::kChorusLevel:
     case s2::kEqLevel:
     case s2::kEffectLevel:
@@ -73,7 +74,7 @@ std::vector<Change> CreateChanges(const std::vector<Candidate>& source,
 
     // Pick roughly one third of the eligible knobs, without replacement.
     std::shuffle(eligible.begin(),eligible.end(),random);
-    const std::size_t count=(eligible.size()+2)/3;
+    const std::size_t count=std::max<std::size_t>(1,eligible.size()/3);
     std::vector<Change> changes;
     changes.reserve(count);
 
