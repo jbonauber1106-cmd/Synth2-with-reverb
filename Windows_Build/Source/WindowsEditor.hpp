@@ -146,12 +146,12 @@ private:
     void drawControlDynamic(Gdiplus::Graphics& g, const Control& c, bool hovered);
     void drawWave(Gdiplus::Graphics& g, const Control& c);
     void drawChrome(Gdiplus::Graphics& g, int id, bool hovered);
-    // Two small header actions per supported effects section: SAVE / LOAD.
+    // Two small header actions per supported section: SAVE / LOAD.
     Gdiplus::RectF effectConfigActionRect(int action) const;
     int effectConfigActionAt(float x, float y) const;
     void drawEffectConfigButton(Gdiplus::Graphics& g, int action, bool hovered);
     void showEffectConfigMenu(int action, int screenX, int screenY);
-    void saveEffectConfig(int sectionIndex, int slot);
+    void saveEffectConfig(int sectionIndex, int slot, const std::wstring& slotName);
     void loadEffectConfig(int sectionIndex, int slot);
     void drawBrowser(Gdiplus::Graphics& g);
     void paint(HDC screen, const RECT& dirty);

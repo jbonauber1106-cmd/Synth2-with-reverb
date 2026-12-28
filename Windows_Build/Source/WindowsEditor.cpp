@@ -1927,9 +1927,10 @@ void WindowsEditor::drawChrome(Graphics& g,int id,bool hovered) {
 }
 
 Gdiplus::RectF WindowsEditor::effectConfigActionRect(int action) const {
-    if(action<0 || action>=8) return {0,0,0,0};
+    if(action<0 || action>=10) return {0,0,0,0};
     static constexpr SectionId sections[] = {
-        SectionId::Effect, SectionId::Delay, SectionId::Chorus, SectionId::Lfo
+        SectionId::Effect, SectionId::Delay, SectionId::Chorus, SectionId::Lfo,
+        SectionId::Equalizer
     };
     const auto& section=sectionLayout(sections[action/2]);
     const float right=section.x+section.w;
@@ -1938,7 +1939,7 @@ Gdiplus::RectF WindowsEditor::effectConfigActionRect(int action) const {
 
 int WindowsEditor::effectConfigActionAt(float x,float y) const {
     if(browser_ || layoutEditing_ || midiLearn_) return -1;
-    for(int action=0;action<8;++action) {
+    for(int action=0;action<10;++action) {
         const auto r=effectConfigActionRect(action);
         if(x>=r.X && x<r.X+r.Width && y>=r.Y && y<r.Y+r.Height) return action;
     }
@@ -1946,7 +1947,7 @@ int WindowsEditor::effectConfigActionAt(float x,float y) const {
 }
 
 void WindowsEditor::drawEffectConfigButton(Graphics& g,int action,bool hovered) {
-    if(action<0 || action>=8) return;
+    if(action<0 || action>=10) return;
     const auto r=effectConfigActionRect(action);
     darkButton(g,colors_[kButton],r.X,r.Y,r.Width,r.Height,hovered);
     const Color ink=colors_[kHeaderText];
@@ -1973,53 +1974,93 @@ void WindowsEditor::drawEffectConfigButton(Graphics& g,int action,bool hovered) 
 }
 
 void WindowsEditor::showEffectConfigMenu(int action,int screenX,int screenY) {
-    if(action<0 || action>=8) return;
-    static constexpr const char* keys[]={"FX","TD","CH","LFO"};
-    static const std::wstring names[]={L"Effect",L"Tempo Delay",L"Chorus",L"LFO"};
+    if(action<0 || action>=10) return;
+    static constexpr const char* keys[]={"FX","TD","CH","LFO","EQ"};
+    static const std::wstring names[]={
+        L"Effect",L"Tempo Delay",L"Chorus",L"LFO",L"EQ / Pan"
+    };
     static const std::vector<int> ids[]={
         {77,78,79,80,81},
         {35,36,37,65,82,83,98},
         {52,53,54,55,56,64,66},
-        {41,42,43,44,46,47,48,49,57,58,67,68,69,70}
+        {41,42,43,44,46,47,48,49,57,58,67,68,69,70},
+        {61,62,63,60,90}
     };
     const int section=action/2;
     const bool saving=(action%2)==0;
     const auto file=storage::Root()/wineffectslots::kFileName;
     HMENU menu=CreatePopupMenu();
     if(!menu) return;
+
     for(int slot=1;slot<=wineffectslots::kSlotCount;++slot) {
-        const bool occupied=wineffectslots::HasSlot(file,keys[section],slot,ids[section]);
-        std::wstring caption=L"Slot "+std::to_wstring(slot);
+        std::vector<int> savedValues;
+        std::wstring savedName;
+        const bool occupied=wineffectslots::ReadSlot(
+            file,keys[section],slot,ids[section],savedValues,&savedName);
+        const std::wstring slotName=wineffectslots::DefaultSlotName(slot);
+        std::wstring caption=slotName;
+        if(occupied && !savedName.empty() && savedName!=slotName)
+            caption+=L" \x2014 "+savedName;
         UINT flags=MF_STRING;
         if(saving && occupied) caption+=L"  (saved)";
         if(!saving && !occupied) {caption+=L"  (empty)";flags|=MF_GRAYED;}
         AppendMenuW(menu,flags,UINT_PTR(6100+slot),caption.c_str());
     }
+
     const int selected=int(TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,
                                           screenX,screenY,0,window_,nullptr));
     DestroyMenu(menu);
     if(selected<6101 || selected>6105) return;
+
     const int slot=selected-6100;
-    if(saving && wineffectslots::HasSlot(file,keys[section],slot,ids[section])) {
-        const std::wstring prompt=L"Replace "+names[section]+L" configuration in Slot "+
-                                  std::to_wstring(slot)+L"?";
-        if(MessageBoxW(window_,prompt.c_str(),L"Synth2+ Effect Config",
-                       MB_YESNO|MB_ICONWARNING)!=IDYES) return;
+    if(!saving) {
+        loadEffectConfig(section,slot);
+        return;
     }
-    if(saving) saveEffectConfig(section,slot);
-    else loadEffectConfig(section,slot);
+
+    std::vector<int> oldValues;
+    std::wstring previousName;
+    const bool occupied=wineffectslots::ReadSlot(
+        file,keys[section],slot,ids[section],oldValues,&previousName);
+    std::wstring newName=occupied?previousName:L"";
+    const std::wstring prompt=L"Name this "+names[section]+
+        L" configuration (leave blank to use "+wineffectslots::DefaultSlotName(slot)+L"):";
+    if(!win::AskText(window_,L"Save Section Configuration",prompt.c_str(),newName))
+        return;
+
+    const auto trim=[](std::wstring& text) {
+        while(!text.empty() && std::iswspace(text.front())) text.erase(text.begin());
+        while(!text.empty() && std::iswspace(text.back())) text.pop_back();
+    };
+    trim(newName);
+    if(newName.empty()) newName=wineffectslots::DefaultSlotName(slot);
+
+    if(occupied) {
+        std::wstring confirm=L"Replace "+names[section]+L" configuration in Slot "+
+            std::to_wstring(slot);
+        if(previousName!=wineffectslots::DefaultSlotName(slot))
+            confirm+=L" ("+previousName+L")";
+        confirm+=L" with \""+newName+L"\"?";
+        if(MessageBoxW(window_,confirm.c_str(),L"Synth2+ Section Config",
+                       MB_YESNO|MB_ICONWARNING)!=IDYES)
+            return;
+    }
+    saveEffectConfig(section,slot,newName);
 }
 
-void WindowsEditor::saveEffectConfig(int sectionIndex,int slot) {
-    static constexpr const char* keys[]={"FX","TD","CH","LFO"};
-    static const std::wstring names[]={L"Effect",L"Tempo Delay",L"Chorus",L"LFO"};
+void WindowsEditor::saveEffectConfig(int sectionIndex,int slot,const std::wstring& slotName) {
+    static constexpr const char* keys[]={"FX","TD","CH","LFO","EQ"};
+    static const std::wstring names[]={
+        L"Effect",L"Tempo Delay",L"Chorus",L"LFO",L"EQ / Pan"
+    };
     static const std::vector<int> ids[]={
         {77,78,79,80,81},
         {35,36,37,65,82,83,98},
         {52,53,54,55,56,64,66},
-        {41,42,43,44,46,47,48,49,57,58,67,68,69,70}
+        {41,42,43,44,46,47,48,49,57,58,67,68,69,70},
+        {61,62,63,60,90}
     };
-    if(sectionIndex<0 || sectionIndex>=4 || slot<1 || slot>5 || !hooks_.paramInfo) return;
+    if(sectionIndex<0 || sectionIndex>=5 || slot<1 || slot>5 || !hooks_.paramInfo) return;
     std::vector<int> values;
     values.reserve(ids[sectionIndex].size());
     for(const int id:ids[sectionIndex]) {
@@ -2028,29 +2069,36 @@ void WindowsEditor::saveEffectConfig(int sectionIndex,int slot) {
         values.push_back(std::clamp(value(id),low,high));
     }
     const auto file=storage::Root()/wineffectslots::kFileName;
-    if(!wineffectslots::SaveSlot(file,keys[sectionIndex],slot,ids[sectionIndex],values)) {
-        MessageBoxW(window_,L"Could not save this effect configuration. Check the Synth2 data folder permissions.",
-                    L"Synth2+ Effect Config",MB_OK|MB_ICONERROR);
+    if(!wineffectslots::SaveSlot(file,keys[sectionIndex],slot,
+                                 ids[sectionIndex],values,slotName)) {
+        MessageBoxW(window_,L"Could not save this section configuration. Check the Synth2 data folder permissions.",
+                    L"Synth2+ Section Config",MB_OK|MB_ICONERROR);
         return;
     }
-    flash(names[sectionIndex]+L" config saved to Slot "+std::to_wstring(slot));
+    flash(names[sectionIndex]+L" config saved: Slot "+std::to_wstring(slot)+
+          L" \x2014 "+slotName);
 }
 
 void WindowsEditor::loadEffectConfig(int sectionIndex,int slot) {
-    static constexpr const char* keys[]={"FX","TD","CH","LFO"};
-    static const std::wstring names[]={L"Effect",L"Tempo Delay",L"Chorus",L"LFO"};
+    static constexpr const char* keys[]={"FX","TD","CH","LFO","EQ"};
+    static const std::wstring names[]={
+        L"Effect",L"Tempo Delay",L"Chorus",L"LFO",L"EQ / Pan"
+    };
     static const std::vector<int> ids[]={
         {77,78,79,80,81},
         {35,36,37,65,82,83,98},
         {52,53,54,55,56,64,66},
-        {41,42,43,44,46,47,48,49,57,58,67,68,69,70}
+        {41,42,43,44,46,47,48,49,57,58,67,68,69,70},
+        {61,62,63,60,90}
     };
-    if(sectionIndex<0 || sectionIndex>=4 || slot<1 || slot>5 ||
+    if(sectionIndex<0 || sectionIndex>=5 || slot<1 || slot>5 ||
        !controller_ || !hooks_.paramInfo || !hooks_.beginEdit || !hooks_.setValue || !hooks_.endEdit)
         return;
     std::vector<int> values;
+    std::wstring slotName;
     const auto file=storage::Root()/wineffectslots::kFileName;
-    if(!wineffectslots::ReadSlot(file,keys[sectionIndex],slot,ids[sectionIndex],values) ||
+    if(!wineffectslots::ReadSlot(file,keys[sectionIndex],slot,ids[sectionIndex],
+                                 values,&slotName) ||
        values.size()!=ids[sectionIndex].size()) {
         flash(L"No saved config in Slot "+std::to_wstring(slot),1800);
         return;
@@ -2069,7 +2117,8 @@ void WindowsEditor::loadEffectConfig(int sectionIndex,int slot) {
         valueChanged(id);
     }
     controller_->GroupEdit(false);
-    flash(names[sectionIndex]+L" config loaded from Slot "+std::to_wstring(slot));
+    flash(names[sectionIndex]+L" config loaded: Slot "+std::to_wstring(slot)+
+          L" \x2014 "+slotName);
 }
 
 void WindowsEditor::drawControlStatic(Graphics& g,const Control& c) {
@@ -2332,7 +2381,7 @@ void WindowsEditor::drawStatic(Graphics& g) {
     }
     // SAVE (floppy) and LOAD (arrow-to-tray) live in the header of only the
     // four sections that own reusable configuration slots.
-    for(int action=0;action<8;++action) drawEffectConfigButton(g,action,false);
+    for(int action=0;action<10;++action) drawEffectConfigButton(g,action,false);
     Pen div(muted(p[kHeader],.45f),.8f);
     for(const auto& separator:separatorLayouts_) {
         const auto& sec=sectionLayout(separator.owner);
