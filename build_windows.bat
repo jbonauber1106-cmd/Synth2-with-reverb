@@ -75,29 +75,29 @@ if defined TOOLSET set "REASON=CMake configuration failed (clang-cl needs Visual
 goto fail
 :configured
 
-echo [2/7] Building Synth2+.vst3...
+echo [2/8] Building Synth2+.vst3...
 "%CMAKE%" --build "%BUILD%" --config Release --target OxoSynth2VST3 synth2_storage_tests synth2_reverb_tests synth2_effect_config_tests synth2_preset_dice_tests synth2_nudge_tests --parallel >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Build failed" & goto fail)
 
-echo [3/7] Storage tests...
+echo [3/8] Storage tests...
 set "TESTS=%BUILD%\bin\Release\synth2_storage_tests.exe"
 if not exist "%TESTS%" (set "REASON=Storage tests not built" & goto fail)
 "%TESTS%" >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Storage tests failed" & goto fail)
 
-echo [4/7] Reverb DSP tests...
+echo [4/8] Reverb DSP tests...
 set "REVERB_TESTS=%BUILD%\bin\Release\synth2_reverb_tests.exe"
 if not exist "%REVERB_TESTS%" (set "REASON=Reverb DSP tests not built" & goto fail)
 "%REVERB_TESTS%" >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Reverb DSP tests failed" & goto fail)
 
-echo [5/7] Effect configuration slot tests...
+echo [5/8] Effect configuration slot tests...
 set "EFFECT_CONFIG_TESTS=%BUILD%\bin\Release\synth2_effect_config_tests.exe"
 if not exist "%EFFECT_CONFIG_TESTS%" (set "REASON=Effect config tests not built" & goto fail)
 "%EFFECT_CONFIG_TESTS%" >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Effect config tests failed" & goto fail)
 
-echo [6/7] Preset dice keyword tests...
+echo [6/8] Preset dice keyword tests...
 set "PRESET_DICE_TESTS=%BUILD%\bin\Release\synth2_preset_dice_tests.exe"
 if not exist "%PRESET_DICE_TESTS%" (set "REASON=Preset dice tests not built" & goto fail)
 "%PRESET_DICE_TESTS%" >>"%LOG%" 2>&1
