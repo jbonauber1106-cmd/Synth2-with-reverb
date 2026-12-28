@@ -1,6 +1,6 @@
 @echo off
 rem Builds the Windows x64 VST3 with clang-cl in build\clang-cl, runs the
-rem Windows storage, reverb DSP, effect config and preset dice tests, then publishes dist\Synth2+.vst3. Installs nothing,
+rem Windows storage, reverb DSP, effect config, preset dice and nudge tests, then publishes dist\Synth2+.vst3. Installs nothing,
 rem touches nothing outside the repo.
 rem   build_windows.bat [--msvc] [--bench] [--no-pause]
 rem clang-cl (Visual Studio's ClangCL toolset) is the compiler of the released
@@ -76,7 +76,7 @@ goto fail
 :configured
 
 echo [2/7] Building Synth2+.vst3...
-"%CMAKE%" --build "%BUILD%" --config Release --target OxoSynth2VST3 synth2_storage_tests synth2_reverb_tests synth2_effect_config_tests synth2_preset_dice_tests --parallel >>"%LOG%" 2>&1
+"%CMAKE%" --build "%BUILD%" --config Release --target OxoSynth2VST3 synth2_storage_tests synth2_reverb_tests synth2_effect_config_tests synth2_preset_dice_tests synth2_nudge_tests --parallel >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Build failed" & goto fail)
 
 echo [3/7] Storage tests...
@@ -103,6 +103,12 @@ if not exist "%PRESET_DICE_TESTS%" (set "REASON=Preset dice tests not built" & g
 "%PRESET_DICE_TESTS%" >>"%LOG%" 2>&1
 if errorlevel 1 (set "REASON=Preset dice tests failed" & goto fail)
 
+echo [7/8] Nudge All tests...
+set "NUDGE_TESTS=%BUILD%\bin\Release\synth2_nudge_tests.exe"
+if not exist "%NUDGE_TESTS%" (set "REASON=Nudge tests not built" & goto fail)
+"%NUDGE_TESTS%" >>"%LOG%" 2>&1
+if errorlevel 1 (set "REASON=Nudge tests failed" & goto fail)
+
 if not defined BENCH goto built
 echo [bench] Building and running the engine CPU bench...
 "%CMAKE%" --build "%BUILD%" --config Release --target synth2_bench --parallel >>"%LOG%" 2>&1
@@ -117,7 +123,7 @@ if not exist "%BENCHEXE%" (set "REASON=Bench not built" & goto fail)
 rem Publish only after compilation and storage tests have succeeded. Keep the
 rem SDK's working bundle and all debug symbols/intermediate files in build.
 rem Do not delete dist or any existing portable Synth2_Data folder.
-echo [7/7] Publishing %BUNDLE%...
+echo [8/8] Publishing %BUNDLE%...
 if not exist "%BUILT_BUNDLE%\Contents\x86_64-win\%BUNDLE%" (set "REASON=Compiled VST3 binary not found" & goto fail)
 if not exist "%DIST%\" mkdir "%DIST%"
 if not exist "%DIST%\" (set "REASON=Cannot create dist directory" & goto fail)
