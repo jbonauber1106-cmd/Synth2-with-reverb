@@ -69,6 +69,12 @@ int main() {
                loaded == eqBright && loadedName == L"Bright",
                "overwritten EQ/Pan name and values")) return fail("overwritten EQ/Pan name and values");
 
+    if (!Check(oxo::wineffectslots::SaveSlot(file, "EQ", 4, eqPanIds, eqWarm, L""),
+               "blank name falls back to the slot number")) return fail("blank name fallback save");
+    if (!Check(oxo::wineffectslots::ReadSlot(file, "EQ", 4, eqPanIds, loaded, &loadedName) &&
+               loadedName == L"Slot 4" && loaded == eqWarm,
+               "blank name is stored as Slot 4")) return fail("blank name fallback read");
+
     if (!Check(oxo::wineffectslots::SaveSlot(file, "FX", 1, effectIds, effectB),
                "overwrite an existing slot")) return fail("overwrite an existing slot");
     if (!Check(oxo::wineffectslots::ReadSlot(file, "FX", 1, effectIds, loaded) && loaded == effectB,
