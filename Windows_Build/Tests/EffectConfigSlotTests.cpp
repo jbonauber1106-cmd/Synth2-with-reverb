@@ -83,7 +83,8 @@ int main() {
     const fs::path legacy = root / "legacy.txt";
     {
         std::ofstream out(legacy, std::ios::binary);
-        out << "# Synth2+ effect configurations v1\\nFX 4 77=1 78=2 79=3 80=4 81=5\\n";
+        out << "# Synth2+ effect configurations v1" << '\n'
+            << "FX 4 77=1 78=2 79=3 80=4 81=5" << '\n';
     }
     if (!Check(oxo::wineffectslots::ReadSlot(legacy, "FX", 4, effectIds, loaded, &loadedName) &&
                loadedName == L"Slot 4" && loaded == std::vector<int>({1,2,3,4,5}),
